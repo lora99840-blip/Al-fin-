@@ -1,0 +1,7 @@
+{
+  "name": "DR-MLM Pro - Inversiones RD",
+  "description": "Plataforma de inversión multinivel de alto rendimiento diseñada específicamente para el mercado de República Dominicana con sistema de 10 niveles VIP, referidos de 3 niveles y panel administrativo integral.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}

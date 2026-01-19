@@ -1,0 +1,170 @@
+
+import { createClient } from '@supabase/supabase-js';
+import { User, Recharge, Withdrawal, PromoCode, Transaction, UserRole } from './types';
+import { APP_CONFIG } from './constants';
+
+// Configuración de Supabase
+const SUPABASE_URL = 'https://ubexooqynmxmvrfwwqmv.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_HtBiB5Qurr008Dpbx2yeKg_YV8ePWpm';
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const INITIAL_USERS: User[] = [
+  {
+    id: 'admin-id',
+    username: 'Admin Principal',
+    emailOrPhone: 'admin',
+    password: 'deo 14a',
+    role: UserRole.ADMIN,
+    balance: 0,
+    commissionBalance: 0,
+    vipLevels: [],
+    isBlocked: false,
+    hasWelcomeBonus: false,
+    registeredAt: Date.now()
+  }
+];
+
+const syncToSupabase = async (table: string, data: any) => {
+  try {
+    const { error } = await supabase.from(table).upsert(data);
+    if (error) console.error(`Error sincronizando ${table}:`, error.message);
+  } catch (err) {
+    console.error(`Falla de conexión con Supabase en tabla ${table}`);
+  }
+};
+
+export const db = {
+  getUsers: (): User[] => JSON.parse(localStorage.getItem('users') || JSON.stringify(INITIAL_USERS)),
+  
+  setUsers: (users: User[]) => {
+    localStorage.setItem('users', JSON.stringify(users));
+    syncToSupabase('profiles', users.map(u => ({
+      id: u.id,
+      username: u.username,
+      email_or_phone: u.emailOrPhone,
+      password: u.password,
+      role: u.role,
+      balance: u.balance,
+      commission_balance: u.commissionBalance,
+      vip_levels: u.vipLevels,
+      upline_id: u.uplineId,
+      is_blocked: u.isBlocked,
+      has_welcome_bonus: u.hasWelcomeBonus,
+      registered_at: u.registeredAt
+    })));
+  },
+  
+  getRecharges: (): Recharge[] => JSON.parse(localStorage.getItem('recharges') || '[]'),
+  setRecharges: (recharges: Recharge[]) => {
+    localStorage.setItem('recharges', JSON.stringify(recharges));
+    syncToSupabase('recharges', recharges.map(r => ({
+      id: r.id,
+      user_id: r.userId,
+      amount: r.amount,
+      method: r.method,
+      status: r.status,
+      proof_image: r.proofImage,
+      created_at: r.createdAt,
+      account_details: r.accountDetails
+    })));
+  },
+  
+  getWithdrawals: (): Withdrawal[] => JSON.parse(localStorage.getItem('withdrawals') || '[]'),
+  setWithdrawals: (withdrawals: Withdrawal[]) => {
+    localStorage.setItem('withdrawals', JSON.stringify(withdrawals));
+    syncToSupabase('withdrawals', withdrawals.map(w => ({
+      id: w.id,
+      user_id: w.userId,
+      amount: w.amount,
+      status: w.status,
+      destination: w.destination,
+      created_at: w.createdAt
+    })));
+  },
+  
+  getCodes: (): PromoCode[] => JSON.parse(localStorage.getItem('codes') || '[]'),
+  setCodes: (codes: PromoCode[]) => {
+    localStorage.setItem('codes', JSON.stringify(codes));
+    syncToSupabase('promo_codes', codes.map(c => ({
+      id: c.id,
+      code: c.code,
+      total_amount: c.totalAmount,
+      uses_remaining: c.usesRemaining,
+      total_uses: c.totalUses,
+      claimed_by_ids: c.claimedByIds
+    })));
+  },
+  
+  getTransactions: (): Transaction[] => JSON.parse(localStorage.getItem('transactions') || '[]'),
+  setTransactions: (transactions: Transaction[]) => {
+    localStorage.setItem('transactions', JSON.stringify(transactions));
+    syncToSupabase('transactions', transactions.map(t => ({
+      id: t.id,
+      user_id: t.userId,
+      amount: t.amount,
+      type: t.type,
+      description: t.description,
+      created_at: t.createdAt
+    })));
+  },
+
+  fullSyncFromCloud: async () => {
+    try {
+      const { data: profiles } = await supabase.from('profiles').select('*');
+      if (profiles && profiles.length > 0) {
+        const mappedUsers: User[] = profiles.map(p => ({
+          id: p.id,
+          username: p.username,
+          emailOrPhone: p.email_or_phone,
+          password: p.password,
+          role: p.role as UserRole,
+          balance: parseFloat(p.balance),
+          commissionBalance: parseFloat(p.commission_balance),
+          vipLevels: p.vip_levels || [],
+          uplineId: p.upline_id,
+          isBlocked: p.is_blocked,
+          hasWelcomeBonus: p.has_welcome_bonus,
+          registeredAt: p.registered_at
+        }));
+        localStorage.setItem('users', JSON.stringify(mappedUsers));
+      }
+
+      // Sincronizar recargas
+      const { data: recData } = await supabase.from('recharges').select('*');
+      if (recData) {
+        localStorage.setItem('recharges', JSON.stringify(recData.map(r => ({
+          id: r.id, userId: r.user_id, amount: parseFloat(r.amount), method: r.method, status: r.status, proofImage: r.proof_image, createdAt: r.created_at, accountDetails: r.account_details
+        }))));
+      }
+
+      // Sincronizar retiros
+      const { data: witData } = await supabase.from('withdrawals').select('*');
+      if (witData) {
+        localStorage.setItem('withdrawals', JSON.stringify(witData.map(w => ({
+          id: w.id, userId: w.user_id, amount: parseFloat(w.amount), status: w.status, destination: w.destination, createdAt: w.created_at
+        }))));
+      }
+
+      // Sincronizar cupones
+      const { data: codeData } = await supabase.from('promo_codes').select('*');
+      if (codeData) {
+        localStorage.setItem('codes', JSON.stringify(codeData.map(c => ({
+          id: c.id, code: c.code, totalAmount: parseFloat(c.total_amount), usesRemaining: c.uses_remaining, totalUses: c.total_uses, claimedByIds: c.claimed_by_ids || []
+        }))));
+      }
+
+      // Sincronizar transacciones
+      const { data: txData } = await supabase.from('transactions').select('*');
+      if (txData) {
+        localStorage.setItem('transactions', JSON.stringify(txData.map(t => ({
+          id: t.id, userId: t.user_id, amount: parseFloat(t.amount), type: t.type, description: t.description, createdAt: t.created_at
+        }))));
+      }
+      return true;
+    } catch (err) {
+      console.warn("Sincronización limitada.");
+      return false;
+    }
+  }
+};
